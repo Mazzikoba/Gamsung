@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="theme-color" content="#061522" />
-<title>여수 돌산 감성돔 낚시 v69 (대물 복선 교체 · 낚싯대 휨 · 가이드/릴 방향)</title>
+<title>여수 돌산 감성돔 낚시 v70 (자이로 좌우 판정 수정)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -2159,7 +2159,7 @@
     hook:  { biteBackVel: 105, biteRise: 10, biteMotionVel: 115, biteMotionRise: 8,
              whiffMinWait: 0.45, whiffBackVel: 155, whiffRise: 18, whiffMotionVel: 165, whiffMotionRise: 15 },
     swing: { betaStartVel: 105, betaStartDrop: 10, motionStartVel: 95, motionStartDrop: 4 },
-    steer: { degForFull: 14.5 },
+    steer: { degForFull: 10 },   // 폰을 핸들처럼 약 12.5°(데드존 2.5° 포함) 돌리면 최대 버티기
     pump:  { liftDeg: 9, pullDistMin: 2.75, pullDistMax: 4.10 },
     fight: { dragSlipTension: 82, dangerSeconds: 2.5, backlashAccum: 0.52, backlashCooldown: 1.65 },
     rumble:{ startTension: 48, rangeTension: 46, periodMin: 70, periodMax: 130, onMin: 6, onMax: 34 },
@@ -3906,49 +3906,29 @@
       }
 
       const curBeta = (typeof e.beta === 'number' && Number.isFinite(e.beta)) ? e.beta : gyro.rawBeta;
-      const isGimbalZone = Math.abs(curBeta) > 75;
-
-      // [버그 1 수정] 45° 영구 먹통 제거: 진짜 짐벌 부호 플립(>120° 급점프 & 수직 근처)만 최대 2프레임 무시 후 즉시 복구
-      const gammaJump = Math.abs(e.gamma - gyro.rawGamma);
-      const isTrueGimbalFlip = wasReceiving && Math.abs(curBeta) > 65 && gammaJump > 120 && gyro.spikeSkipCount < 2;
-
-      if (!isGimbalZone) {
-        if (isTrueGimbalFlip) {
-          gyro.spikeSkipCount++;
-        } else {
-          gyro.spikeSkipCount = 0;
-          gyro.rawGamma = e.gamma;
-        }
-      }
+      // [v70] 좌우 = 폰을 '핸들처럼 돌린 각도' (중력 방향을 화면 평면에 투영해서 계산)
+      //  기존 감마 값은 폰을 세울수록 과하게 커지고, 90°를 넘겨 몸 쪽으로 젖히면(대 세우기) 부호가 뒤집혔음.
+      //  이 각도는 폰을 세운 정도와 상관없이 실제로 돌린 각도 그대로이고, 왼쪽은 항상 음수.
+      gyro.sensorGamma = e.gamma;
+      gyro.rawGamma = steerAngleFromOrientation(curBeta, e.gamma);
+      gyro.spikeSkipCount = 0;
 
       if (!wasReceiving && !gyro.manualOff) {
         gyro.enabled = true;
-        // 초기 영점은 정상 기울기(|gamma| < 45°)일 때만 저장, 아니면 0° 기준
+        // 초기 영점은 정상 기울기(|각도| < 45°)일 때만 저장, 아니면 0° 기준
         gyro.zeroGamma = Math.abs(gyro.rawGamma) < 45 ? gyro.rawGamma : 0;
         syncCastModeUI();
       }
 
       if (gyro.enabled && !gyro.manualOff) {
-        if (!isGimbalZone) {
-          const diff = clamp(gyro.rawGamma - gyro.zeroGamma, -45, 45);
-          const dead = 2.5;
-          if (Math.abs(diff) < dead) {
-            gyro.norm = lerp(gyro.norm, 0, 0.45);
-          } else {
-            const sign = Math.sign(diff);
-            // 한 손 플레이 최적화: 15~17° 기울기만으로 최대 반대 버티기 도달
-            const targetNorm = clamp(sign * (Math.abs(diff) - dead) / (TUNING.steer.degForFull / settings.gyroSens), -1, 1);
-            gyro.norm = lerp(gyro.norm, targetNorm, 0.48);
-          }
-        } else if (hasAlpha && gyro.prevAlpha !== null) {
-          // [버그 2 수정] 수직 자세(|beta| > 75°)에서도 멈추지 않고 alpha(방위각) 변화량으로 좌우 조작 연속 유지!
-          const dAlpha = ((e.alpha - gyro.prevAlpha + 540) % 360) - 180;
-          if (Math.abs(dAlpha) < 35) {
-            gyro.norm = clamp(gyro.norm - dAlpha / 24.0, -1, 1);
-          }
-          // 수직에서 다시 숙일 때 급격한 점프가 없도록 rawGamma를 현재 norm에 맞춰 부드럽게 동기화
-          gyro.rawGamma = gyro.zeroGamma + gyro.norm * 21.0;
-          gyro.spikeSkipCount = 0;
+        const diff = clamp(gyro.rawGamma - gyro.zeroGamma, -45, 45);
+        const dead = 2.5;
+        if (Math.abs(diff) < dead) {
+          gyro.norm = lerp(gyro.norm, 0, 0.45);
+        } else {
+          const sign = Math.sign(diff);
+          const targetNorm = clamp(sign * (Math.abs(diff) - dead) / (TUNING.steer.degForFull / settings.gyroSens), -1, 1);
+          gyro.norm = lerp(gyro.norm, targetNorm, 0.48);
         }
         setGyroToggleUI(true, false);
       }
@@ -9940,7 +9920,7 @@
         const g = medianOf(gs);
         gyro.zeroGamma = Math.abs(g) < 45 ? g : 0;
         calibTitle.textContent = '✅ 센서 OK · 영점 설정 완료';
-        calibSub.textContent = `기준 자세 β ${gyro.zeroBeta.toFixed(0)}° · γ ${gyro.zeroGamma.toFixed(0)}°  (파이팅 시작 때 한 번 더 자동 보정)`;
+        calibSub.textContent = `기준 자세 세움 ${gyro.zeroBeta.toFixed(0)}° · 좌우 ${gyro.zeroGamma.toFixed(0)}°  (파이팅 시작 때 한 번 더 자동 보정)`;
         calibBar.style.width = '100%';
         vibrate([30, 30, 50], 3, 0);
         setTimeout(() => { if (token === calib.token) calibCard.classList.remove('show'); }, 2200);
@@ -10056,8 +10036,8 @@
       `fps ${(1000 / Math.max(1, perfAvg)).toFixed(0)}  ${perfAvg.toFixed(1)}ms  q${Math.round(qualityScale * 100)}%  dpr ${DPR.toFixed(2)}`,
       `haptic ${hapticEnv.backend} x${settings.haptic.toFixed(1)}  sens x${settings.gyroSens.toFixed(2)}`,
       `sensor ${sensorPerm.state} recv ${gyro.receiving ? 'Y' : 'N'} on ${isGyroActive() ? 'Y' : 'N'}`,
-      `beta ${gyro.rawBeta.toFixed(0)} gamma ${gyro.rawGamma.toFixed(0)} norm ${gyro.norm.toFixed(2)}`,
-      `zero b${gyro.zeroBeta.toFixed(0)} g${gyro.zeroGamma.toFixed(0)}  lift ${lift.toFixed(0)}deg`,
+      `beta ${gyro.rawBeta.toFixed(0)} steer ${gyro.rawGamma.toFixed(0)} (gamma ${(gyro.sensorGamma || 0).toFixed(0)}) norm ${gyro.norm.toFixed(2)}`,
+      `zero b${gyro.zeroBeta.toFixed(0)} steer${gyro.zeroGamma.toFixed(0)}  lift ${lift.toFixed(0)}deg  rod ${game.rodAngle.toFixed(2)}`,
       `peak pitch ${gyro.peakPitchVel.toFixed(0)} beta ${gyro.peakBetaVel.toFixed(0)} acc ${gyro.peakForwardAcc.toFixed(1)}`,
       `state ${game.state} / ${game.fishState || '-'}`,
       `tension ${game.tension.toFixed(0)} dist ${game.distance.toFixed(1)} depth ${game.depthMeters.toFixed(1)}`,
@@ -10741,6 +10721,21 @@
       y: lerp(p3.y, Math.min(p3.y, ay + H * R.foldDrop), foldK)
     };
     return { p2, p3: n3 };
+  }
+
+  /* ================= v70: 자이로 좌우 판정 ================= */
+  // 기기 좌표에서 본 '위쪽(중력 반대)' 벡터 u = (-sinγ·cosβ, sinβ, cosγ·cosβ) (W3C Z-X'-Y'' 오일러)
+  // 화면 평면에서의 기울어짐 = atan2(-u.x, u.y) → 오른쪽으로 돌리면 +, 왼쪽은 −.
+  // 오일러 분해 방식(β가 90°를 넘어가며 β/γ가 뒤집혀 보고되는 경우)과 무관하게 같은 값이 나옴.
+  // 폰을 거의 눕힌 자세(β < 15~30°)에서는 화면 평면 투영이 불안정하므로 기존 감마로 자연스럽게 넘겨줌.
+  function steerAngleFromOrientation(betaDeg, gammaDeg) {
+    const b = betaDeg * Math.PI / 180;
+    const g = gammaDeg * Math.PI / 180;
+    const ux = Math.sin(g) * Math.cos(b);
+    const uy = Math.sin(b);
+    const roll = Math.atan2(ux, Math.abs(uy)) * 180 / Math.PI;
+    const w = clamp((Math.abs(uy) - 0.26) / (0.5 - 0.26), 0, 1);
+    return lerp(gammaDeg, roll, w);
   }
 
   updateRivalTargetBar();
