@@ -2189,7 +2189,7 @@
     bigSink:{ dur: 1.5, hookWindow: 1.9 },                                  // 50대 끝까지 가져가는 본신
     debugForceCm: 0,  // 테스트용: 0보다 크면 다음 입질 크기 고정 (주소 뒤 ?cm=52)
     // 파이팅 중 낚싯대 휨: 초릿대가 꼭짓점을 넘어 손잡이 쪽으로 되접히지 않게 제한 · 가이드/릴 매달림 방향
-    rod: { foldDrop: 0.03, foldSlope: 0.35, foldBlendW: 0.06,
+    rod: { foldBackMax: 0.07, foldDrop: 0.05, foldBlendW: 0.06,
            guideDownW: 0.70, guideSideW: 0.30, reelHangDeg: 115, reelHangMaxDeg: 50, reelHangBlend: 0.85 }
   };
   window.TUNING = TUNING;
@@ -10735,11 +10735,12 @@
     const drop = p3.y - ay;                    // +: 초릿대가 꼭짓점보다 아래
     const foldK = clamp(back / (W * R.foldBlendW), 0, 1) * clamp(drop / (H * 0.03), 0, 1);
     if (foldK <= 0) return { p2, p3 };
-    // 초릿대는 물고기 쪽(옆)으로는 그대로 끌려가되, 꼭짓점 아래로 깊게 떨어지지 않게 → 둥글게 넘어가는 휨
-    const maxDrop = H * R.foldDrop + back * R.foldSlope;
-    const n3 = { x: p3.x, y: lerp(p3.y, Math.min(p3.y, ay + maxDrop), foldK) };
-    const np2 = { x: ax + (n3.x - ax) * 0.45, y: ay - H * 0.012 };
-    return { p2: { x: lerp(p2.x, np2.x, foldK), y: lerp(p2.y, np2.y, foldK) }, p3: n3 };
+    // 꼭짓점(=조작한 기울기)과 허리 곡선은 그대로 두고, 되접혀 내려오는 초릿대 끝만 짧게 줄여 둥근 끝으로
+    const n3 = {
+      x: lerp(p3.x, ax + (-lean) * Math.min(back, W * R.foldBackMax), foldK),
+      y: lerp(p3.y, Math.min(p3.y, ay + H * R.foldDrop), foldK)
+    };
+    return { p2, p3: n3 };
   }
 
   updateRivalTargetBar();
