@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="theme-color" content="#061522" />
-<title>여수 돌산 감성돔 낚시 v68 (씨알 등급 손맛 · 대물 입질 복선)</title>
+<title>여수 돌산 감성돔 낚시 v69 (대물 복선 교체 · 낚싯대 휨 · 가이드/릴 방향)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -2185,9 +2185,12 @@
         rumble: { onMin: 40, onMax: 75, periodMin: 200, periodMax: 300 } }
     ],
     late40: { fromCm: 45, preDip: 21, preHold: 0.60, preRise: 0.55, preSink: 5.0, preVib: [90] }, // 40대 후반: 무거운 예신까지만
-    omen:   { startMin: 0.9, startRand: 0.6, dur: 2.6, shadowScale: 1.0 },  // 50대 물속 그림자
+    omen:   { startMin: 0.9, startRand: 0.6, stillSec: 1.0, lineSec: 1.0, flashSec: 0.6, gapSec: 0.2 }, // 50대: 찌 멈춤 → 원줄 펴짐 → 은빛 번쩍
     bigSink:{ dur: 1.5, hookWindow: 1.9 },                                  // 50대 끝까지 가져가는 본신
-    debugForceCm: 0   // 테스트용: 0보다 크면 다음 입질 크기 고정 (주소 뒤 ?cm=52)
+    debugForceCm: 0,  // 테스트용: 0보다 크면 다음 입질 크기 고정 (주소 뒤 ?cm=52)
+    // 파이팅 중 낚싯대 휨: 초릿대가 꼭짓점을 넘어 손잡이 쪽으로 되접히지 않게 제한 · 가이드/릴 매달림 방향
+    rod: { foldDrop: 0.03, foldSlope: 0.35, foldBlendW: 0.06,
+           guideDownW: 0.70, guideSideW: 0.30, reelHangDeg: 115, reelHangMaxDeg: 50, reelHangBlend: 0.85 }
   };
   window.TUNING = TUNING;
   let qualityScale = 1.0;
@@ -4741,6 +4744,12 @@
       y: lerp(H * 0.50, H * 0.22, clamp(b, 0, 1.1)) - handleLift * 76 - archBoostY + Math.abs(angleNorm) * 16
     };
 
+    if (isFighting) {
+      // [v69] 초릿대가 꼭짓점에서 손잡이 쪽으로 되접히는 '∧' 꺾임 방지
+      const fx = antiFoldRod(p0, p1, p2, p3);
+      return { p0, p1, p2: fx.p2, p3: fx.p3, tipX: fx.p3.x - 1.2, tipY: fx.p3.y + 1.5 };
+    }
+
     const tipX = p3.x - 1.2;
     const tipY = p3.y + 1.5;
 
@@ -5327,7 +5336,8 @@
         game.bobberDip = lerp(game.bobberDip, game.bobberDipTarget, dt * tp.preSink);
         if (game.preHoldTimer <= 0) game.preBiteTension = Math.max(0, game.preBiteTension - dt * 0.32);
         biteVignette.style.opacity = (game.preBiteTension * (tp.heavy ? 0.62 : 0.42)).toFixed(3);
-        updateRodSpring(dt, 0.12 + game.preBiteTension * (tp.heavy ? 0.16 : 0.08), clamp(game.bobberDip / 26, 0, tp.heavy ? 0.9 : 0.55));
+        const _omL = game.omen ? (game.omen.line || 0) : 0;
+        updateRodSpring(dt, 0.12 + game.preBiteTension * (tp.heavy ? 0.16 : 0.08) + _omL * 0.10, clamp(game.bobberDip / 26, 0, tp.heavy ? 0.9 : 0.55) + _omL * 0.30);
         updateOmen(dt, landing);
 
         if (game.nextBiteEvent <= 0) {
@@ -6705,7 +6715,7 @@
     } else {
       drawBubbles();
       drawWaterSurfaceOverlay();
-      drawOmenShadow();
+      drawOmenFlash();
       drawWaterRipples();
       drawWakeTrail();
 
@@ -7689,8 +7699,9 @@
       const th = getActiveTheme();
       const waveHeave = (Math.sin(game.time * (2.6 * th.waveSpeed) + landing.x * 0.02) * 2.4 +
         Math.cos(game.time * (1.7 * th.waveSpeed)) * 1.3) * th.waveHeight;
+      const _still = (game.omen && game.omen.still) ? game.omen.still : 0;
       curX = landing.x + (game.bobberSlideX || 0);
-      curY = landing.y + waveHeave + game.bobberDip;
+      curY = landing.y + waveHeave * (1 - 0.92 * _still) + game.bobberDip;
     }
 
     const aimAngleHint = clamp((game.castAimX || 0) * 0.45, -0.42, 0.42);
@@ -7704,7 +7715,13 @@
     ctx.lineWidth = isBiteNow ? 1.55 : 1.2;
     ctx.beginPath();
     ctx.moveTo(rod.tipX, rod.tipY);
-    const slack = isBiteNow ? 0.5 : (game.state === 'WHIFF' ? 4 : lerp(17, 5, clamp(game.preBiteTension, 0, 1)));
+    const _omLine = (game.omen && game.omen.line && game.state !== 'WHIFF') ? game.omen.line : 0;
+    const _omSag = (game.omen && game.state === 'WAITING') ? (game.omen.still || 0) * (1 - _omLine) * 16 : 0;
+    const slack = lerp((isBiteNow ? 0.5 : (game.state === 'WHIFF' ? 4 : lerp(17, 5, clamp(game.preBiteTension, 0, 1)))) + _omSag, 0.5, _omLine);
+    if (_omLine > 0.02 && !isBiteNow) {
+      ctx.strokeStyle = `rgba(240, 249, 255, ${lerp(0.68, 0.95, _omLine).toFixed(3)})`;
+      ctx.lineWidth = lerp(1.2, 1.55, _omLine);
+    }
     ctx.quadraticCurveTo((rod.tipX + curX) * 0.5, (rod.tipY + curY) * 0.5 + slack, curX, curY - 9);
     ctx.stroke();
 
@@ -8033,6 +8050,81 @@
 
     const rgbaStr = (rgb, a) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${clamp(a, 0, 1).toFixed(3)})`;
 
+    // [v69] 사전 단계: 가이드는 대 아랫면에서 아래쪽으로 매달림 (다리와 원줄은 블랭크 뒤에 먼저 그림)
+    // 6) 실사 플래그십 갯바위 LB 릴: 하단 손잡이 릴시트(t=0.095)에 밀착 장착
+    const rodSpec = getActiveRod();
+    const reelSpec = getActiveReel();
+    const seatT = rodSpec.reelSeatT;
+    const reelPt = cubicPt(p0, p1, p2, p3, seatT);
+    const reelPtAhead = cubicPt(p0, p1, p2, p3, seatT + 0.03);
+    const rodTanAng = Math.atan2(reelPtAhead.y - reelPt.y, reelPtAhead.x - reelPt.x);
+    // [v69] 릴시트는 대와 나란히, 릴 몸체는 대 아랫면에서 화면 아래쪽으로 매달림
+    const seatRot = rodTanAng + Math.PI / 2;
+    const RT = TUNING.rod;
+    const hangNow = seatRot + Math.PI;
+    const hangDiff = clamp(wrapAngle(RT.reelHangDeg * Math.PI / 180 - hangNow), -RT.reelHangMaxDeg * Math.PI / 180, RT.reelHangMaxDeg * Math.PI / 180);
+    const reelRot = seatRot + hangDiff * RT.reelHangBlend;
+
+    const reelX = reelPt.x;
+    const reelY = reelPt.y;
+    const rImg = REAL_ASSETS[reelSpec.spriteKey];
+    const rDrawH = reelSpec.drawHeight;
+    const rDrawW = (REAL_ASSETS.reelReady && rImg.naturalHeight)
+      ? rDrawH * (rImg.naturalWidth / rImg.naturalHeight)
+      : 64;
+
+    const spoolLocalX = (reelSpec.spoolXRatio - reelSpec.footXRatio) * rDrawW;
+    const spoolLocalY = (reelSpec.spoolYRatio - reelSpec.footYRatio) * rDrawH;
+    const cosR = Math.cos(reelRot);
+    const sinR = Math.sin(reelRot);
+    const spoolWorldX = reelX + spoolLocalX * cosR - spoolLocalY * sinR;
+    const spoolWorldY = reelY + spoolLocalX * sinR + spoolLocalY * cosR;
+
+    const guideTs = [0.27, 0.41, 0.54, 0.65, 0.75, 0.83, 0.90, 0.955, 1.0];
+    const guidePts = [];
+    const guideBase = [];
+    for (let g = 0; g < guideTs.length; g++) {
+      const gt = guideTs[g];
+      const idx = clamp(Math.round(gt * steps), 0, steps);
+      const gp = pts[idx];
+      const standOff = lerp(7.4, 1.6, Math.pow(gt, 0.85));
+      let hx = -gp.nx * RT.guideSideW;
+      let hy = -gp.ny * RT.guideSideW + RT.guideDownW;
+      const hl = Math.max(0.001, Math.hypot(hx, hy));
+      hx /= hl; hy /= hl;
+      const isTipTop = gt >= 0.999;
+      const gx = isTipTop ? gp.x + hx * 0.8 : gp.x + hx * standOff;
+      const gy = isTipTop ? gp.y + hy * 0.8 : gp.y + hy * standOff;
+      guidePts.push({ x: gx, y: gy });
+      guideBase.push(gp);
+      if (!isTipTop) {
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = lerp(2.1, 0.9, gt);
+        ctx.beginPath();
+        ctx.moveTo(gp.x - gp.tx * lerp(3.2, 0.8, gt), gp.y - gp.ty * lerp(3.2, 0.8, gt));
+        ctx.lineTo(gx, gy);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.72)';
+        ctx.lineWidth = lerp(0.95, 0.45, gt);
+        ctx.beginPath();
+        ctx.moveTo(gp.x - gp.tx * lerp(2.2, 0.5, gt), gp.y - gp.ty * lerp(2.2, 0.5, gt));
+        ctx.lineTo(gx, gy);
+        ctx.stroke();
+      }
+    }
+    // 스풀 출구 -> 첫 번째 가이드 -> 초릿대까지 꺾임 없는 원줄 연결
+    ctx.strokeStyle = isFighting && game.tension >= 85
+      ? 'rgba(251, 146, 60, 0.85)'
+      : 'rgba(226, 232, 240, 0.62)';
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(spoolWorldX, spoolWorldY);
+    for (let g = 0; g < guidePts.length; g++) {
+      ctx.lineTo(guidePts[g].x, guidePts[g].y);
+    }
+    ctx.stroke();
+
+
     // 3) 낚싯대 본체 다층 입체 렌더링 (드롭 섀도우 -> 딥 블랙 베이스 -> 카본 그라데이션 -> X-랩 카본결 -> 스페큘러 광택)
     ctx.save();
     ctx.lineCap = 'round';
@@ -8199,23 +8291,14 @@
       ctx.restore();
     }
 
-    // 5) 실사 티타늄 경사 SiC 가이드 링 (타이틀 이미지 디테일: 뚫린 세라믹 링 + 경사 프레임)
-    const guideTs = [0.27, 0.41, 0.54, 0.65, 0.75, 0.83, 0.90, 0.955, 1.0];
-    const guidePts = [];
-
+    // 5) 실사 티타늄 경사 SiC 가이드 링 — [v69] 래핑은 블랭크 위, 링은 대 아랫면에 매달린 위치
     for (let g = 0; g < guideTs.length; g++) {
       const gt = guideTs[g];
-      const idx = clamp(Math.round(gt * steps), 0, steps);
-      const gp = pts[idx];
+      const gp = guideBase[g];
+      const gx = guidePts[g].x;
+      const gy = guidePts[g].y;
       const ringR = lerp(4.6, 1.75, Math.pow(gt, 0.8));
-      const standOff = lerp(6.8, 1.6, Math.pow(gt, 0.85));
 
-      // [v60] 가이드가 낚싯대 아래쪽(릴이 달린 하단/바다 방향, -법선)으로 정확히 돌출
-      const gx = gp.x - gp.nx * standOff * 0.95;
-      const gy = gp.y - gp.ny * standOff * 0.95;
-      guidePts.push({ x: gx, y: gy });
-
-      // 가이드 래핑 실(블랙 + 미세 샴페인 골드 트림)
       if (gt < 0.99) {
         const ang = Math.atan2(gp.ty, gp.tx);
         ctx.save();
@@ -8226,42 +8309,20 @@
         ctx.restore();
       }
 
-      // 경사 티타늄 프레임 다리 (2줄 입체 지지대)
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = lerp(2.1, 0.9, gt);
-      ctx.beginPath();
-      ctx.moveTo(gp.x - gp.tx * lerp(3.2, 0.8, gt), gp.y - gp.ty * lerp(3.2, 0.8, gt));
-      ctx.lineTo(gx, gy);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.72)';
-      ctx.lineWidth = lerp(0.95, 0.45, gt);
-      ctx.beginPath();
-      ctx.moveTo(gp.x - gp.tx * lerp(2.2, 0.5, gt), gp.y - gp.ty * lerp(2.2, 0.5, gt));
-      ctx.lineTo(gx, gy);
-      ctx.stroke();
-
-      // 뚫린 타원형 SiC 가이드 링 (외곽 건메탈 프레임 + 내부 다크 세라믹 림 + 하이라이트)
       const ringAng = Math.atan2(gp.ty, gp.tx);
       ctx.save();
       ctx.translate(gx, gy);
       ctx.rotate(ringAng);
-
-      // 외곽 티타늄 프레임
       ctx.strokeStyle = gt === 1.0 ? '#e2e8f0' : '#94a3b8';
       ctx.lineWidth = lerp(1.75, 0.95, gt);
       ctx.beginPath();
       ctx.ellipse(0, 0, safeR(ringR * 0.62), safeR(ringR), 0, 0, Math.PI * 2);
       ctx.stroke();
-
-      // 내부 블랙 SiC 링
       ctx.strokeStyle = '#0b111b';
       ctx.lineWidth = lerp(0.95, 0.5, gt);
       ctx.beginPath();
       ctx.ellipse(0, 0, safeR(ringR * 0.46), safeR(ringR * 0.78), 0, 0, Math.PI * 2);
       ctx.stroke();
-
-      // 상단 미세 스페큘러 점광
       ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
       ctx.beginPath();
       ctx.arc(-ringR * 0.15, -ringR * 0.72, Math.max(0.55, ringR * 0.18), 0, Math.PI * 2);
@@ -8269,46 +8330,10 @@
       ctx.restore();
     }
 
-    // 6) 실사 플래그십 갯바위 LB 릴: 하단 손잡이 릴시트(t=0.095)에 밀착 장착
-    const rodSpec = getActiveRod();
-    const reelSpec = getActiveReel();
-    const seatT = rodSpec.reelSeatT;
-    const reelPt = cubicPt(p0, p1, p2, p3, seatT);
-    const reelPtAhead = cubicPt(p0, p1, p2, p3, seatT + 0.03);
-    const rodTanAng = Math.atan2(reelPtAhead.y - reelPt.y, reelPtAhead.x - reelPt.x);
-    const reelRot = rodTanAng + Math.PI / 2;
-
-    const reelX = reelPt.x;
-    const reelY = reelPt.y;
-    const rImg = REAL_ASSETS[reelSpec.spriteKey];
-    const rDrawH = reelSpec.drawHeight;
-    const rDrawW = (REAL_ASSETS.reelReady && rImg.naturalHeight)
-      ? rDrawH * (rImg.naturalWidth / rImg.naturalHeight)
-      : 64;
-
-    const spoolLocalX = (reelSpec.spoolXRatio - reelSpec.footXRatio) * rDrawW;
-    const spoolLocalY = (reelSpec.spoolYRatio - reelSpec.footYRatio) * rDrawH;
-    const cosR = Math.cos(reelRot);
-    const sinR = Math.sin(reelRot);
-    const spoolWorldX = reelX + spoolLocalX * cosR - spoolLocalY * sinR;
-    const spoolWorldY = reelY + spoolLocalX * sinR + spoolLocalY * cosR;
-
-    // 스풀 출구 -> 첫 번째 가이드 -> 초릿대까지 꺾임 없는 원줄 연결
-    ctx.strokeStyle = isFighting && game.tension >= 85
-      ? 'rgba(251, 146, 60, 0.85)'
-      : 'rgba(226, 232, 240, 0.62)';
-    ctx.lineWidth = 1.05;
-    ctx.beginPath();
-    ctx.moveTo(spoolWorldX, spoolWorldY);
-    for (let g = 0; g < guidePts.length; g++) {
-      ctx.lineTo(guidePts[g].x, guidePts[g].y);
-    }
-    ctx.stroke();
-
     // 프리미엄 건메탈/샴페인 골드 릴시트 + 실사 LB 릴 렌더링
     ctx.save();
     ctx.translate(reelX, reelY);
-    ctx.rotate(reelRot);
+    ctx.rotate(seatRot);
 
     // 입체 카본 릴시트 후드 & 건메탈/샴페인 골드 고정 링
     const seatGrad = ctx.createLinearGradient(-6, 0, 6, 0);
@@ -8325,6 +8350,7 @@
     ctx.fillRect(-5.5, -13.2, 10.5, 1.2);
     ctx.fillRect(-5.5, 12.0, 10.5, 1.2);
 
+    ctx.rotate(reelRot - seatRot);
     if (REAL_ASSETS.reelReady) {
       const reelJolt = game.dragSlipping ? Math.sin(game.time * 68) * 1.0 : 0;
       const drawX = -reelSpec.footXRatio * rDrawW + 2;
@@ -10038,7 +10064,7 @@
       `fish ${getActiveSpecies().name} ${game.fishSize ? game.fishSize.toFixed(1) : '-'}cm`,
       `theme ${playerGear.themeId}`,
       `tier fight ${game.fishTier == null ? '-' : game.fishTier} bite ${game.biteTier == null ? '-' : game.biteTier} pend ${game.pendingFishSize || '-'}`,
-      `evt ${game.openEvt ? game.openEvt.phase : '-'} omen ${game.omen ? (game.omen.active ? 'on' : (game.omen.done ? 'done' : 'wait')) : '-'} sink ${game.bigSink ? 'Y' : 'N'} duck ${ambDuck.toFixed(2)}`
+      `evt ${game.openEvt ? game.openEvt.phase : '-'} omen ${game.omen ? (game.omen.active ? ('on s' + game.omen.still.toFixed(1) + ' l' + game.omen.line.toFixed(1) + ' f' + game.omen.flash.toFixed(1)) : (game.omen.done ? 'done' : 'wait')) : '-'} sink ${game.bigSink ? 'Y' : 'N'} duck ${ambDuck.toFixed(2)}`
     ].join('\n');
   }
 
@@ -10370,74 +10396,91 @@
     if (game.biteTier === 3 && !tutorialAssist()) {
       const O = TUNING.omen;
       game.omen = {
-        start: (O.startMin + Math.random() * O.startRand) * waitMult, dur: O.dur, t: 0,
+        start: (O.startMin + Math.random() * O.startRand) * waitMult, dur: (O.stillSec + O.lineSec + O.flashSec + O.gapSec), t: 0,
         active: false, done: false, duckOn: false,
-        ang0: Math.random() * Math.PI * 2, dir: Math.random() < 0.5 ? -1 : 1,
-        rip: 0, cx: 0, cy: 0
+        still: 0, line: 0, flash: 0, lineKicked: false, flashKicked: false,
+        flashDx: (Math.random() - 0.5) * 2, flashTilt: Math.random() < 0.5 ? -1 : 1
       };
-      game.nextBiteEvent = game.omen.start + O.dur + 0.35;
+      game.nextBiteEvent = game.omen.start + game.omen.dur + 0.35;
     }
   }
 
   // ---- 50대 복선 1: 찌 아래를 천천히 도는 큰 그림자
+  // ---- 50대 복선: ① 찌가 파도를 안 탐 → ② 원줄이 스윽 펴짐 → ③ 물속 은빛 한 번
   function updateOmen(dt, landing) {
     const o = game.omen;
     if (!o || o.done) return;
     if (game.waitElapsed < o.start) return;
+    const O = TUNING.omen;
     o.active = true;
     o.duckOn = true;
     o.t += dt;
-    o.rip -= dt;
-    if (o.rip <= 0 && o.cx) {
-      o.rip = 0.34 + Math.random() * 0.2;
-      spawnRipple(o.cx, landing.y + 1, 14 + Math.random() * 8, 0.28);
+    const t = o.t;
+    // ① 찌 멈춤: 주변 물결은 출렁여도 찌만 붙잡힌 듯 고요 (이후 입질 끝까지 유지)
+    o.still = Math.max(o.still, clamp(t / 0.6, 0, 1));
+    // ② 원줄 펴짐: 늘어져 있던 원줄이 천천히 일직선, 초릿대 끝이 살짝 끌림
+    if (t >= O.stillSec) {
+      const lp = clamp((t - O.stillSec) / O.lineSec, 0, 1);
+      o.line = Math.max(o.line, lp * lp * (3 - 2 * lp));
+      if (!o.lineKicked) {
+        o.lineKicked = true;
+        vibrate([130], 2, 0);
+        playTone(84, 0.7, 'sine', 0.07, 62);
+        game.tipDipVel += 2.6;
+      }
     }
-    if (o.t >= o.dur) { o.active = false; o.done = true; }
+    // ③ 은빛 번쩍: 찌 아래 깊은 곳에서 옆구리 반사가 물결에 일그러진 채 한 번
+    const fs = O.stillSec + O.lineSec;
+    if (t >= fs && t < fs + O.flashSec) {
+      o.flash = Math.sin(clamp((t - fs) / O.flashSec, 0, 1) * Math.PI);
+      if (!o.flashKicked) { o.flashKicked = true; playTone(1480, 0.5, 'sine', 0.010, 1720); }
+    } else {
+      o.flash = 0;
+    }
+    if (t >= o.dur) { o.active = false; o.done = true; o.flash = 0; }
   }
 
-  function drawOmenShadow() {
+  function drawOmenFlash() {
     const o = game.omen;
-    if (!o || !o.active || game.state !== 'WAITING') return;
+    if (!o || !(o.flash > 0.01) || game.state !== 'WAITING') return;
     const landing = getSurfacePosAtDistance(game.castDistance, game.castAimX);
-    const p = clamp(o.t / o.dur, 0, 1);
-    const alpha = Math.pow(Math.sin(p * Math.PI), 0.7) * 0.78;
-    if (alpha < 0.01) return;
-    const sc = landing.scale * (TUNING.omen.shadowScale || 1);
-    const ang = o.ang0 + o.dir * p * Math.PI * 1.25;
-    const rx = Math.max(46, 70 * sc);
-    const ry = Math.max(10, 16 * sc);
-    const cx = landing.x + Math.cos(ang) * rx;
-    const cy = landing.y + Math.max(10, 18 * sc) + Math.sin(ang) * ry;
-    o.cx = cx;
-    const head = Math.atan2(Math.cos(ang) * ry * o.dir, -Math.sin(ang) * rx * o.dir);
-    const len = Math.min(W * 0.46, Math.max(118, 240 * sc));
-    const sway = Math.sin(game.time * 5.2) * 0.07;
+    const sc = landing.scale;
+    const len = Math.max(58, 128 * sc);
+    const hgt = len * 0.32;
+    const side = o.flashDx >= 0 ? 1 : -1;
+    const cx = landing.x + side * len * (0.45 + Math.abs(o.flashDx) * 0.2);
+    const cy = landing.y + Math.max(20, 40 * sc);
+    const a = o.flash;
+    const tilt = o.flashTilt * lerp(-0.25, 0.25, 1 - a);
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(head + sway);
-    // 몸통 (원근으로 납작하게)
-    ctx.save();
-    ctx.scale(1, 0.34);
-    let g = ctx.createRadialGradient(0, 0, 0, 0, 0, len * 0.5);
-    g.addColorStop(0, `rgba(0, 5, 10, ${alpha.toFixed(3)})`);
-    g.addColorStop(0.6, `rgba(0, 5, 10, ${(alpha * 0.8).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(0, 5, 10, 0)');
-    ctx.fillStyle = g;
+    ctx.globalCompositeOperation = 'lighter';
+    // 물속에 번지는 은은한 빛무리
+    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, len * 0.85);
+    halo.addColorStop(0, `rgba(170, 205, 228, ${(0.20 * a).toFixed(3)})`);
+    halo.addColorStop(1, 'rgba(170, 205, 228, 0)');
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(0, 0, len * 0.5, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy, len * 0.85, len * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
-    // 꼬리 (좌우로 천천히 흔들림)
-    const tailY = Math.sin(game.time * 6.0) * len * 0.05;
-    ctx.translate(-len * 0.50, tailY);
-    ctx.scale(1, 0.55);
-    g = ctx.createRadialGradient(0, 0, 0, 0, 0, len * 0.17);
-    g.addColorStop(0, `rgba(0, 5, 10, ${(alpha * 0.85).toFixed(3)})`);
-    g.addColorStop(1, 'rgba(0, 5, 10, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, len * 0.17, 0, Math.PI * 2);
-    ctx.fill();
+    // 물결 굴절: 가로로 얇게 썬 조각들이 서로 어긋나며 일렁임
+    const slices = 6;
+    for (let i = 0; i < slices; i++) {
+      const v = (i + 0.5) / slices - 0.5;
+      const wob = Math.sin(game.time * 9.5 + i * 1.7) * len * 0.07;
+      const sw = Math.sqrt(Math.max(0, 1 - (v * 2) * (v * 2)));
+      const sx = cx + wob + v * hgt * Math.sin(tilt) * 2;
+      const sy = cy + v * hgt;
+      const rx = len * 0.5 * sw;
+      if (rx < 1) continue;
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, rx);
+      g.addColorStop(0, `rgba(238, 247, 253, ${(0.62 * a).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(196, 220, 236, ${(0.34 * a).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(160, 200, 225, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, rx, Math.max(1.2, hgt / slices * 1.35), tilt, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -10673,6 +10716,30 @@
     };
     resultSize.textContent = `${from.toFixed(1)} cm`;
     setTimeout(() => requestAnimationFrame(step), 350);
+  }
+
+  /* ================= v69: 파이팅 낚싯대 휨 보정 ================= */
+  // 손잡이(화면 오른쪽 아래)에서 올라간 대가, 원줄에 끌려 꼭짓점에서 다시 손잡이 쪽으로 접혀 내려오면
+  // 대 몸통과 겹쳐 '∧'로 꺾여 보임. 이때 초릿대 끝을 꼭짓점 바로 아래(물 쪽)로 제한하고,
+  // 꼭짓점에서 초릿대까지 매끄럽게 아래로 숙이는 곡선으로 바꿈. (반대쪽으로 열리는 정상 아치는 그대로)
+  function antiFoldRod(p0, p1, p2, p3) {
+    const R = TUNING.rod;
+    let ax = p0.x;
+    let ay = p0.y;
+    for (let i = 1; i <= 24; i++) {
+      const q = cubicPt(p0, p1, p2, p3, i / 24);
+      if (q.y < ay) { ay = q.y; ax = q.x; }
+    }
+    const lean = (ax - p0.x) < 0 ? -1 : 1;      // -1: 위로 갈수록 왼쪽으로 기운 대
+    const back = (p3.x - ax) * (-lean);        // +: 초릿대가 손잡이 쪽으로 되접힘
+    const drop = p3.y - ay;                    // +: 초릿대가 꼭짓점보다 아래
+    const foldK = clamp(back / (W * R.foldBlendW), 0, 1) * clamp(drop / (H * 0.03), 0, 1);
+    if (foldK <= 0) return { p2, p3 };
+    // 초릿대는 물고기 쪽(옆)으로는 그대로 끌려가되, 꼭짓점 아래로 깊게 떨어지지 않게 → 둥글게 넘어가는 휨
+    const maxDrop = H * R.foldDrop + back * R.foldSlope;
+    const n3 = { x: p3.x, y: lerp(p3.y, Math.min(p3.y, ay + maxDrop), foldK) };
+    const np2 = { x: ax + (n3.x - ax) * 0.45, y: ay - H * 0.012 };
+    return { p2: { x: lerp(p2.x, np2.x, foldK), y: lerp(p2.y, np2.y, foldK) }, p3: n3 };
   }
 
   updateRivalTargetBar();
