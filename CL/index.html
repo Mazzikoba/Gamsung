@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="theme-color" content="#061522" />
-<title>여수 돌산 감성돔 낚시 v66 (첫 플레이 튜토리얼 추가)</title>
+<title>여수 돌산 감성돔 낚시 v67 (감성돔 전용)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -1739,7 +1739,7 @@
         <li><b>★</b><span>25m 이상 멀리 던지면 대물이 잘 물어요</span></li>
         <li><b>★</b><span>'Hit' 직후 바로(0.1~0.8초) 당기면 Deep Hook 보너스</span></li>
         <li><b>★</b><span>새벽·노을엔 입질이 빨라요 (☰ 메뉴에서 시간대 변경)</span></li>
-        <li><b>★</b><span>☰ 메뉴에서 어종·감도·진동 설정, 튜토리얼 다시보기</span></li>
+        <li><b>★</b><span>☰ 메뉴에서 감도·진동 설정, 튜토리얼 다시보기</span></li>
       </ul>
       <div class="tut-btns">
         <button class="primary-btn" id="tutDoneBtn" type="button">낚시하러 가기</button>
@@ -2014,16 +2014,6 @@
       </div>
 
       <div class="menu-theme-section" id="menuSettings">
-        <div class="honor-label" style="margin-bottom:0;">
-          <span>어종</span>
-          <span id="menuSpeciesInfo" style="color:#38bdf8;">감성돔</span>
-        </div>
-        <div class="set-btn-row" id="menuSpeciesRow">
-          <button class="set-btn active" data-species="gamsungdom" type="button">🐟 감성돔</button>
-          <button class="set-btn" data-species="chamdom" type="button">🐠 참돔</button>
-          <button class="set-btn" data-species="bengaedom" type="button">🐟 벵에돔</button>
-          <button class="set-btn" data-species="nongeo" type="button">🎣 농어</button>
-        </div>
         <div class="honor-label" style="margin:14px 0 0;">
           <span>입질 지수 · 시간대</span>
           <span id="menuBiteInfo" style="color:#fbbf24;"></span>
@@ -2309,84 +2299,6 @@
       powerMult: 1.0,
       spriteKey: 'fish',
       tint: null
-    },
-    chamdom: {
-      id: 'chamdom',
-      name: '참돔',
-      regionTitle: '여수 돌산 참돔',
-      trophyTitle: '★ 대물 참돔 ★',
-      trophyCm: 55.0,
-      sizeTiersStable: [
-        { min: 22.0, max: 29.8, weight: 0.40 },
-        { min: 30.0, max: 39.8, weight: 0.36 },
-        { min: 40.0, max: 49.6, weight: 0.17 },
-        { min: 50.0, max: 58.0, weight: 0.07 }
-      ],
-      sizeTiersTrophy: [
-        { min: 26.0, max: 34.8, weight: 0.30 },
-        { min: 35.0, max: 44.8, weight: 0.38 },
-        { min: 45.0, max: 54.8, weight: 0.22 },
-        { min: 55.0, max: 60.0, weight: 0.10 }
-      ],
-      weightCoeff: 0.0185,
-      mouthYRatio: 0.585,
-      mouthXOffset: 0.012,
-      baseBodyLen: 118,
-      powerMult: 1.08,
-      spriteKey: 'fish',
-      tint: { stops: [[70, 22, 30], [200, 88, 90], [255, 205, 190]], mix: 0.72 }
-    },
-    bengaedom: {
-      id: 'bengaedom',
-      name: '벵에돔',
-      regionTitle: '여수 돌산 벵에돔',
-      trophyTitle: '★ 대물 벵에돔 ★',
-      trophyCm: 45.0,
-      sizeTiersStable: [
-        { min: 21.0, max: 29.8, weight: 0.50 },
-        { min: 30.0, max: 39.8, weight: 0.38 },
-        { min: 40.0, max: 47.8, weight: 0.10 },
-        { min: 48.0, max: 54.0, weight: 0.02 }
-      ],
-      sizeTiersTrophy: [
-        { min: 23.0, max: 31.8, weight: 0.34 },
-        { min: 32.0, max: 41.8, weight: 0.40 },
-        { min: 42.0, max: 49.8, weight: 0.20 },
-        { min: 50.0, max: 56.0, weight: 0.06 }
-      ],
-      weightCoeff: 0.0200,
-      mouthYRatio: 0.585,
-      mouthXOffset: 0.012,
-      baseBodyLen: 104,
-      powerMult: 1.15,
-      spriteKey: 'fish',
-      tint: { stops: [[14, 16, 12], [58, 62, 48], [130, 135, 105]], mix: 0.78 }
-    },
-    nongeo: {
-      id: 'nongeo',
-      name: '농어',
-      regionTitle: '여수 돌산 농어',
-      trophyTitle: '★ 대물 농어 ★',
-      trophyCm: 55.0,
-      sizeTiersStable: [
-        { min: 28.0, max: 39.8, weight: 0.46 },
-        { min: 40.0, max: 49.8, weight: 0.34 },
-        { min: 50.0, max: 57.0, weight: 0.16 },
-        { min: 57.0, max: 62.0, weight: 0.04 }
-      ],
-      sizeTiersTrophy: [
-        { min: 33.0, max: 42.8, weight: 0.30 },
-        { min: 43.0, max: 52.8, weight: 0.38 },
-        { min: 53.0, max: 59.0, weight: 0.24 },
-        { min: 59.0, max: 64.0, weight: 0.08 }
-      ],
-      weightCoeff: 0.0120,
-      mouthYRatio: 0.585,
-      mouthXOffset: 0.012,
-      baseBodyLen: 128,
-      powerMult: 0.95,
-      spriteKey: 'fish',
-      tint: { stops: [[45, 58, 70], [150, 166, 178], [238, 244, 247]], mix: 0.70 }
     }
   };
 
@@ -2995,7 +2907,7 @@
     reelReady: false,
     bgReady: false
   };
-  REAL_ASSETS.fish.onload = () => { REAL_ASSETS.fishReady = true; if (typeof applySpeciesTint === 'function') applySpeciesTint(); };
+  REAL_ASSETS.fish.onload = () => { REAL_ASSETS.fishReady = true; };
   REAL_ASSETS.reel.onload = () => { REAL_ASSETS.reelReady = true; };
   REAL_ASSETS.oceanBg.onload = () => { REAL_ASSETS.bgReady = true; };
   // [v62] 실사 21:9 와이드 파노라마 에셋 (돌산 갯바위 & 돌산대교 해상낚시펜션)
@@ -9818,7 +9730,6 @@
 
   /* ================= v65 확장 블록 ================= */
   const $id = (id) => document.getElementById(id);
-  if (SPECIES_DB[settings.species]) playerGear.speciesId = settings.species;
 
   // ---- 토스트
   const toastEl = $id('toast');
@@ -9839,45 +9750,6 @@
     yeosu_rough_swell: { label: '🌊 거침 · 대물↑', waitMult: 1.25, trophyBias: 0.08 },
     yeosu_night_lamp:  { label: '🌙 좋음',     waitMult: 0.95, trophyBias: 0.04 }
   };
-
-  // ---- 어종별 색감: 원본 스프라이트의 명도를 3색 그라데이션으로 재매핑 (체형은 동일)
-  function applySpeciesTint() {
-    const sp = getActiveSpecies();
-    const img = REAL_ASSETS.fish;
-    if (!REAL_ASSETS.fishReady) return;
-    if (!sp.tint) {
-      REAL_ASSETS.fishActive = null;
-    } else {
-      try {
-        const cv = document.createElement('canvas');
-        cv.width = img.naturalWidth;
-        cv.height = img.naturalHeight;
-        const c = cv.getContext('2d');
-        c.drawImage(img, 0, 0);
-        const id = c.getImageData(0, 0, cv.width, cv.height);
-        const d = id.data;
-        const st = sp.tint.stops;
-        const mix = sp.tint.mix;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i + 3] === 0) continue;
-          let L = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
-          L = Math.min(1, Math.max(0, (L - 0.08) / 0.8));
-          let a0, a1, t;
-          if (L < 0.5) { a0 = st[0]; a1 = st[1]; t = L * 2; }
-          else { a0 = st[1]; a1 = st[2]; t = L * 2 - 1; }
-          for (let ch = 0; ch < 3; ch++) {
-            const m = a0[ch] + (a1[ch] - a0[ch]) * t;
-            d[i + ch] = d[i + ch] * (1 - mix) + m * mix;
-          }
-        }
-        c.putImageData(id, 0, 0);
-        REAL_ASSETS.fishActive = cv;
-      } catch (e) {
-        REAL_ASSETS.fishActive = null;
-      }
-    }
-    if (typeof fish3dGL !== 'undefined') fish3dGL.texUploaded = false;
-  }
 
   // ---- 장력 연동 연속 진동 (대가 계속 떨리는 느낌)
   function updateTensionRumble() {
@@ -10092,10 +9964,6 @@
     $id('setLefty').classList.toggle('active', !!settings.lefty);
     $id('setLowfx').classList.toggle('active', !!settings.lowfx);
     $id('setDebug').classList.toggle('active', !!settings.debug);
-    document.querySelectorAll('#menuSpeciesRow .set-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.species === playerGear.speciesId);
-    });
-    $id('menuSpeciesInfo').textContent = getActiveSpecies().name;
     const bp = BITE_PROFILE[playerGear.themeId] || { label: '-', waitMult: 1, trophyBias: 0 };
     const speed = bp.waitMult < 1 ? '입질 빠름' : (bp.waitMult > 1 ? '입질 느림' : '입질 보통');
     $id('menuBiteInfo').textContent = `${bp.label} · ${speed}${bp.trophyBias > 0 ? ' · 대물 확률↑' : ''}`;
@@ -10134,25 +10002,8 @@
       startCalibration();
     }
   });
-  document.querySelectorAll('#menuSpeciesRow .set-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (game.state === 'FIGHTING' || game.state === 'SCOOPING') {
-        showToast('파이팅 중에는 어종을 바꿀 수 없어요');
-        return;
-      }
-      const id = btn.dataset.species;
-      if (!SPECIES_DB[id]) return;
-      playerGear.speciesId = id;
-      settings.species = id;
-      saveSettings();
-      applySpeciesTint();
-      syncSettingsMenuUI();
-      showToast(id === 'gamsungdom' ? '감성돔 · 주간 랭킹에 기록돼요' : `${SPECIES_DB[id].name} · 조과 어망에만 기록돼요`);
-    });
-  });
   applySettings();
   syncSettingsMenuUI();
-  if (REAL_ASSETS.fishReady) applySpeciesTint();
 
   /* ================= v66: 첫 플레이 튜토리얼 ================= */
   const TUT_KEY = 'yeosu_tutorial_v66';
