@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="theme-color" content="#061522" />
-<title>여수 돌산 감성돔 낚시 v67 (감성돔 전용)</title>
+<title>여수 돌산 감성돔 낚시 v68 (씨알 등급 손맛 · 대물 입질 복선)</title>
 <style>
   * {
     box-sizing: border-box;
@@ -2163,11 +2163,41 @@
     pump:  { liftDeg: 9, pullDistMin: 2.75, pullDistMax: 4.10 },
     fight: { dragSlipTension: 82, dangerSeconds: 2.5, backlashAccum: 0.52, backlashCooldown: 1.65 },
     rumble:{ startTension: 48, rangeTension: 46, periodMin: 70, periodMax: 130, onMin: 6, onMax: 34 },
-    perf:  { slowFrameMs: 25, warmupFrames: 120, cooldownMs: 4000 }
+    perf:  { slowFrameMs: 25, warmupFrames: 120, cooldownMs: 4000 },
+    // 씨알 등급별 입질·손맛 (0: 20대 / 1: 30대 / 2: 40대 / 3: 50대)
+    //  preBites: 예신 횟수 [최소, 최대] · preDip: 마지막 예신 잠김 깊이(px) · preHold: 잠긴 채 머무는 시간(s)
+    //  preRise: 떠오르는 속도 배율 · preSink: 잠기는 속도 · preVib/preVibSmall: 마지막/중간 예신 진동(ms)
+    //  biteSinkSec: 본신 때 찌가 끝까지 잠기는 시간 · holdSec: 챔질 직후 대가 안 서는 시간
+    //  nodSec: 대가리짓 구간 · diveSec: 첫 처박기(드랙 풀림) 구간 · bendMul: 대 휨 배율
+    //  vibScale: 파이팅 진동 세기 배율 · rumble: 장력 연속 진동의 결(켜짐 ms / 주기 ms)
+    tiers: [
+      { label: '20대', preBites: [2, 3], preDip: 12, preHold: 0.00, preRise: 1.50, preSink: 16.0, preVib: [10, 30, 12], preVibSmall: 8,
+        biteSinkSec: 0.30, holdSec: 0.00, nodSec: 0.0, diveSec: 0.0, bendMul: 0.88, vibScale: 0.75,
+        rumble: { onMin: 5, onMax: 16, periodMin: 55, periodMax: 95 } },
+      { label: '30대', preBites: [1, 2], preDip: 15, preHold: 0.06, preRise: 1.00, preSink: 11.5, preVib: [14, 38, 22], preVibSmall: 12,
+        biteSinkSec: 0.45, holdSec: 0.20, nodSec: 0.0, diveSec: 0.0, bendMul: 0.96, vibScale: 0.95,
+        rumble: { onMin: 8, onMax: 28, periodMin: 65, periodMax: 115 } },
+      { label: '40대', preBites: [1, 1], preDip: 18, preHold: 0.35, preRise: 0.70, preSink: 7.0, preVib: [40], preVibSmall: 14,
+        biteSinkSec: 0.75, holdSec: 0.50, nodSec: 0.0, diveSec: 1.5, bendMul: 1.06, vibScale: 1.12,
+        rumble: { onMin: 18, onMax: 42, periodMin: 120, periodMax: 190 } },
+      { label: '50대', preBites: [1, 1], preDip: 24, preHold: 0.95, preRise: 0.45, preSink: 3.8, preVib: [150], preVibSmall: 14,
+        biteSinkSec: 0.00, holdSec: 1.40, nodSec: 1.0, diveSec: 2.6, bendMul: 1.16, vibScale: 1.30,
+        rumble: { onMin: 40, onMax: 75, periodMin: 200, periodMax: 300 } }
+    ],
+    late40: { fromCm: 45, preDip: 21, preHold: 0.60, preRise: 0.55, preSink: 5.0, preVib: [90] }, // 40대 후반: 무거운 예신까지만
+    omen:   { startMin: 0.9, startRand: 0.6, dur: 2.6, shadowScale: 1.0 },  // 50대 물속 그림자
+    bigSink:{ dur: 1.5, hookWindow: 1.9 },                                  // 50대 끝까지 가져가는 본신
+    debugForceCm: 0   // 테스트용: 0보다 크면 다음 입질 크기 고정 (주소 뒤 ?cm=52)
   };
   window.TUNING = TUNING;
   let qualityScale = 1.0;
   let appHidden = false;
+  let ambDuck = 0;        // 0~1: 파도·바람 배경음 잦아듦 (대물 연출용)
+  let ambDuckTarget = 0;
+  (function () {
+    const m = /[?&]cm=([0-9.]+)/.exec(location.search);
+    if (m) TUNING.debugForceCm = Math.min(64, Math.max(20, Number(m[1]) || 0));
+  })();
 
   let HORIZON_RATIO = 0.43;
   const MIN_CAST_DIST = 12.0;
@@ -3345,7 +3375,7 @@
 
     // 0) 여수 바다 파도 배경음 (v58: 평소 0.95로 또렷한 바다 현장감, 파이팅 중 0.58 유지)
     if (realAudio.seaGain) {
-      const targetSeaG = game.state === 'FIGHTING' ? 0.58 : 0.95;
+      const targetSeaG = (game.state === 'FIGHTING' ? 0.58 : 0.95) * (1 - 0.9 * ambDuck);
       realAudio.seaGain.gain.setTargetAtTime(targetSeaG, now, 0.28);
     }
 
@@ -3679,8 +3709,11 @@
   }
   function vibrate(pattern, prio = 1, cooldown = 60) {
     if (hapticEnv.backend === 'none') return;
-    const k = settings.haptic;
+    let k = settings.haptic;
     if (k <= 0) return;
+    try {
+      if (game.state === 'FIGHTING' || game.state === 'SCOOPING') k *= ((TUNING.tiers[game.fishTier || 0] || {}).vibScale || 1);
+    } catch (e) {}
     const now = performance.now();
     if (prio < lastVibPrio && now - lastVibTime < 160) return;
     if (prio === lastVibPrio && now - lastVibTime < cooldown) return;
@@ -4768,8 +4801,7 @@
     game.waitElapsed = 0;
     game.preBiteTension = 0;
     gyro.hookStartBeta = gyro.rawBeta;
-    game.preBitesLeft = tutorialAssist() ? 1 : 1 + Math.floor(Math.random() * 2); // 1~2회 숨죽이는 예신
-    game.nextBiteEvent = tutorialAssist() ? (1.1 + Math.random() * 0.5) : (0.85 + Math.random() * 0.95) * ((BITE_PROFILE[playerGear.themeId] || {}).waitMult || 1);
+    prepareBite(); // 입질 시작 시 고기 크기·등급 결정 → 등급별 예신/본신
 
     // 담백한 자연 착수 연출 (글자/스파클 이펙트 완전 제거)
     playTone(185, 0.16, 'triangle', 0.065, 92);
@@ -4781,6 +4813,14 @@
   // [노-텍스트 직관 헛챔질] 예신/대기 중 성급히 채면 저항 없이 1호대가 붕 솟고 구멍찌가 수면 위로 퐁! 튀어 오름
   function triggerWhiffHook() {
     if (game.state !== 'WAITING') return;
+    if (game.bigSink) {
+      // 대물이 끝까지 가져가기 전에 성급히 채면: 헛챔질 대신 얕게 걸림 (바늘 빠짐 위험↑)
+      game.bigSink = null;
+      game.state = 'BITE_READY';
+      game.hookElapsed = 9;
+      triggerHook(0.6);
+      return;
+    }
     game.state = 'WHIFF';
     game.whiffProg = 0;
     game.preBiteTension = 0;
@@ -4818,7 +4858,7 @@
     const quality = (el >= 0.12 && el <= 0.85 && pullPower >= 0.48) ? 'deep' : 'shallow';
     playHookWhoosh(pullPower);
     startFighting(false, game.castDistance, quality);
-    if (quality === 'deep') {
+    if (quality === 'deep' && game.fishTier !== 3) {
       showDeepHookBanner();
       playTone(740, 0.13, 'triangle', 0.065, 1180);
       vibrate(28, 3, 0);
@@ -4846,22 +4886,9 @@
 
     const sp = getActiveSpecies();
     const isTrophyZone = game.castDistance >= 22.0;
-    const isPerfectCast = game.castDistance >= 25.0;
-    const tiers = isTrophyZone ? sp.sizeTiersTrophy : sp.sizeTiersStable;
-    // Perfect! 캐스팅 시 대물 구간 가중치 보너스
-    let roll = isPerfectCast ? Math.min(0.999, Math.random() * 0.88 + 0.12) : Math.random();
-    roll = Math.min(0.999, roll + ((BITE_PROFILE[playerGear.themeId] || {}).trophyBias || 0));
-    if (tutorialAssist()) roll = Math.min(roll, 0.42);
-    let chosenTier = tiers[0];
-    for (const tier of tiers) {
-      if (roll <= tier.weight) {
-        chosenTier = tier;
-        break;
-      }
-      roll -= tier.weight;
-    }
-    const rawSize = chosenTier.min + Math.random() * (chosenTier.max - chosenTier.min);
-    game.fishSize = Number(rawSize.toFixed(1));
+    game.fishSize = (!instant && game.pendingFishSize) ? game.pendingFishSize : rollFishSize(game.castDistance);
+    game.pendingFishSize = 0;
+    game.fishTier = fishTierOf(game.fishSize);
     game.depthMeters = isTrophyZone
       ? Number((6.6 + Math.random() * 1.8).toFixed(1))
       : Number((4.8 + Math.random() * 1.6).toFixed(1));
@@ -4954,7 +4981,12 @@
     game.counterProgress = 0;
     game.biteFocusZoom = 1.0;
     resetSlowMo();
-    if (hookQuality === 'deep' || hookQuality === 'normal') {
+    if (game.fishTier === 3) {
+      // [50대] 히트 파열음 없이 '정지된 무게'로 시작 (setupOpenEvt에서 연출)
+      game.bendPos = 0.92;
+      game.bendVel = 1.6;
+      game.tipDipVel = 2.4;
+    } else if (hookQuality === 'deep' || hookQuality === 'normal') {
       // [스윗스팟 챔질 히트스톱] 0.09초 묵직한 멈춤 -> 초릿대 바닥까지 깊게 처박힘 + 리얼 드랙 파열음!
       triggerHitStop(hookQuality === 'deep' ? 0.09 : 0.07);
       game.bendPos = 0.86;
@@ -4972,8 +5004,10 @@
       vibrate(55, 3, 0);
       playTone(145, 0.18, 'sine', 0.07, 78);
     }
-    spawnSplash(surf.x, surf.y, hookQuality === 'deep' ? 18 : 11, hookQuality === 'deep' ? 1.45 : 1.15);
-    spawnRipple(surf.x, surf.y, 46, 0.72);
+    if (game.fishTier !== 3) {
+      spawnSplash(surf.x, surf.y, hookQuality === 'deep' ? 18 : 11, hookQuality === 'deep' ? 1.45 : 1.15);
+      spawnRipple(surf.x, surf.y, 46, 0.72);
+    }
 
     syncCastModeUI();
     centerHud.style.opacity = '1';
@@ -4981,6 +5015,7 @@
     tensionGaugeBox.style.opacity = '1';
     reelGaugeBox.style.opacity = '1';
     panCompass.style.opacity = '1';
+    setupOpenEvt();
   }
 
   /* ---------------- 리얼한 뜰채 뜨기 시퀀스 시작 ----------------
@@ -5059,6 +5094,7 @@
     resultBadge.textContent = isTrophy ? sp.trophyTitle : sp.regionTitle;
     resultBadge.className = 'result-top-tag' + (isTrophy ? ' trophy' : '');
     resultSize.textContent = `${game.fishSize.toFixed(1)} cm`;
+    if (game.fishSize >= 50) revealSizeCountUp(game.fishSize);
     resultWeight.textContent = `📏 ${weight.toFixed(2)} kg · ${game.castDistance.toFixed(1)}m 랜딩 (한계선 75.0m)`;
     resultModal.classList.add('show');
 
@@ -5117,6 +5153,7 @@
     tutorialTick(now);
     const rawDt = clamp((now - lastTime) / 1000, 0.001, 0.05);
     lastTime = now;
+    updateEvtGlobal(rawDt);
 
     // [v62] 타이틀 → 인게임 부드러운 카메라·낚싯대 진입 보간
     if (entryActive && entryProg < 1) {
@@ -5160,10 +5197,12 @@
     const fightLiftZoom = (game.state === 'FIGHTING')
       ? (1.0 + clamp(game.rodHandleLift || 0, 0, 1) * 0.024 + clamp(game.rodLiftLoad || 0, 0, 1) * 0.016)
       : 1.0;
-    const targetBiteZoom = game.state === 'BITE_READY'
+    let targetBiteZoom = game.state === 'BITE_READY'
       ? 1.05
       : (game.state === 'WAITING' ? lerp(1.0, 1.032, clamp(game.preBiteTension, 0, 1)) : fightLiftZoom);
-    game.biteFocusZoom = lerp(game.biteFocusZoom, targetBiteZoom, rawDt * 5.2);
+    const evZoom = evtZoomTarget();
+    if (evZoom > 0) targetBiteZoom = evZoom;
+    game.biteFocusZoom = lerp(game.biteFocusZoom, targetBiteZoom, rawDt * (evZoom > 0 ? 1.6 : 5.2));
     if (sm.breakTextTimer > 0) {
       sm.breakTextTimer = Math.max(0, sm.breakTextTimer - rawDt);
       if (sm.breakTextTimer <= 0) breakOverlay.classList.remove('show');
@@ -5274,56 +5313,62 @@
       }
     } else if (game.state === 'WAITING') {
       game.waitElapsed += dt;
-      game.nextBiteEvent -= dt;
-      // 예신 시 수중 초입부로 스르륵 빨려 들어갔다가 부력으로 복원되는 연속 모션
-      game.bobberDipTarget = lerp(game.bobberDipTarget || 0, 0, dt * 3.8);
-      game.bobberDip = lerp(game.bobberDip, game.bobberDipTarget, dt * 11.5);
-      game.preBiteTension = Math.max(0, game.preBiteTension - dt * 0.32);
-      biteVignette.style.opacity = (game.preBiteTension * 0.42).toFixed(3);
-      updateRodSpring(dt, 0.12 + game.preBiteTension * 0.08, clamp(game.bobberDip / 26, 0, 0.55));
-
-      if (game.nextBiteEvent <= 0) {
-        if (game.preBitesLeft > 0) {
-          game.preBitesLeft--;
-          const isFinalPre = (game.preBitesLeft === 0);
-          game.bobberDipTarget = isFinalPre ? 16 : 9;
-          game.preBiteTension = isFinalPre ? 1.0 : 0.65;
-          game.tipDipVel += isFinalPre ? 4.2 : 2.4;
-          // 마지막 예신 뒤 숨죽이는 짧은 정적(0.55~1.05초) 후 본신 진입!
-          game.nextBiteEvent = isFinalPre ? (0.55 + Math.random() * 0.50) : (0.75 + Math.random() * 0.75);
-          vibrate(isFinalPre ? [14, 38, 22] : 12, 2, 90);
-          playTone(isFinalPre ? 190 : 230, 0.065, 'sine', 0.045, 140);
-          spawnSplash(landing.x, landing.y, isFinalPre ? 5 : 3, 0.55);
-          spawnRipple(landing.x, landing.y, isFinalPre ? 28 : 20, 0.54);
-          if (isFinalPre) spawnBubble(landing.x, landing.y + 8, 0.8, landing.y);
+      const tp = game.bp || TUNING.tiers[0];
+      if (game.bigSink) {
+        updateBigSink(dt, landing);
+      } else {
+        game.nextBiteEvent -= dt;
+        // 예신 시 수중 초입부로 빨려 들어갔다가 부력으로 복원 (등급이 클수록 느리고 깊게, 오래 머묾)
+        if (game.preHoldTimer > 0) {
+          game.preHoldTimer -= dt;
         } else {
-          // [본신] 찌가 수면 아래 초입부를 지나 바닷속으로 스르륵 빨려 들어가며 'Hit' 점등!
-          game.state = 'BITE_READY';
-          game.bobberDip = Math.max(game.bobberDip, 9);
-          game.bobberDipTarget = 29;
-          game.hookWindow = tutorialAssist() ? 4.2 : 1.65;
-          game.hookElapsed = 0;
-          gyro.hookStartBeta = gyro.rawBeta;
-          game.shake = 6.5;
-          game.bendVel += 4.8;
-          game.tipDipVel += 8.2;
-          hitOverlay.classList.add('show');
-          biteVignette.style.opacity = '0.78';
-          vibrate([75, 22, 150], 4, 0);
-          playBiteSubPulse();
-          playTone(460, 0.14, 'triangle', 0.065, 240);
-          spawnSplash(landing.x, landing.y, 13, 1.25);
-          spawnRipple(landing.x, landing.y, 44, 0.75);
-          spawnBubble(landing.x, landing.y + 10, 0.9, landing.y);
-          spawnBubble(landing.x + 3, landing.y + 14, 0.75, landing.y);
+          game.bobberDipTarget = lerp(game.bobberDipTarget || 0, 0, dt * 3.8 * tp.preRise);
+        }
+        game.bobberDip = lerp(game.bobberDip, game.bobberDipTarget, dt * tp.preSink);
+        if (game.preHoldTimer <= 0) game.preBiteTension = Math.max(0, game.preBiteTension - dt * 0.32);
+        biteVignette.style.opacity = (game.preBiteTension * (tp.heavy ? 0.62 : 0.42)).toFixed(3);
+        updateRodSpring(dt, 0.12 + game.preBiteTension * (tp.heavy ? 0.16 : 0.08), clamp(game.bobberDip / 26, 0, tp.heavy ? 0.9 : 0.55));
+        updateOmen(dt, landing);
+
+        if (game.nextBiteEvent <= 0) {
+          if (game.preBitesLeft > 0) {
+            game.preBitesLeft--;
+            const isFinalPre = (game.preBitesLeft === 0);
+            game.bobberDipTarget = isFinalPre ? tp.preDip : tp.preDip * 0.6;
+            game.preHoldTimer = isFinalPre ? tp.preHold : 0;
+            game.preBiteTension = isFinalPre ? 1.0 : 0.65;
+            game.tipDipVel += (isFinalPre ? 4.2 : 2.4) * (tp.heavy ? 1.7 : 1.0);
+            // 마지막 예신 뒤 숨죽이는 정적 후 본신 (대물은 찌가 다시 떠오를 때까지 기다림)
+            game.nextBiteEvent = isFinalPre
+              ? (tp.preHold + (game.biteTier === 3 ? 1.4 + Math.random() * 0.5 : 0.55 + Math.random() * 0.50))
+              : (0.75 + Math.random() * 0.75);
+            vibrate(isFinalPre ? tp.preVib : tp.preVibSmall, 2, 90);
+            if (isFinalPre && tp.heavy) {
+              playTone(118, 0.42, 'sine', 0.085, 64);
+              spawnRipple(landing.x, landing.y, 44, 0.66);
+              spawnRipple(landing.x, landing.y, 30, 0.5);
+              spawnBubble(landing.x, landing.y + 10, 0.9, landing.y);
+            } else {
+              playTone(isFinalPre ? 190 : 230, 0.065, 'sine', 0.045, 140);
+              spawnSplash(landing.x, landing.y, isFinalPre ? 5 : 3, 0.55);
+              spawnRipple(landing.x, landing.y, isFinalPre ? 28 : 20, 0.54);
+              if (isFinalPre) spawnBubble(landing.x, landing.y + 8, 0.8, landing.y);
+            }
+          } else if (game.biteTier === 3 && !tutorialAssist()) {
+            startBigSink(landing);
+          } else {
+            enterBiteReady(landing);
+          }
         }
       }
     } else if (game.state === 'BITE_READY') {
       game.hookElapsed += dt;
       game.hookWindow -= dt;
       // 초입부(0~0.45초)는 물속으로 선명하게 잠겨 내려가는 모습 -> 이후 깊게 끌려 내려감
-      const sinkRamp = clamp(game.hookElapsed / 0.55, 0, 1);
-      const targetDip = lerp(19, 34, sinkRamp) + Math.sin(game.time * 26) * 2.6;
+      const sinkRamp = clamp(game.hookElapsed / (game.biteSinkSec || 0.55), 0, 1);
+      const targetDip = game.biteTier === 3
+        ? 62 + Math.sin(game.time * 9) * 2.0
+        : lerp(19, 34, sinkRamp) + Math.sin(game.time * 26) * 2.6;
       game.bobberDip = lerp(game.bobberDip, targetDip, dt * 8.5);
       if (Math.random() < dt * 6.5) {
         spawnBubble(landing.x + (Math.random() - 0.5) * 6, landing.y + game.bobberDip * 0.7, 0.65, landing.y);
@@ -5400,6 +5445,7 @@
 
   /* ---------------- 거리별 손맛 밸런스 & 자이로 버티기 강화 파이팅 물리 ---------------- */
   function updateFighting(dt) {
+    if (updateOpenHold(dt)) return; // 챔질 직후 '대가 안 서는' 구간
     const steerInput = isGyroActive() ? gyro.norm : pointer.touchSteer;
     const isNetReadyHold = (!isGyroActive() && !pointer.active && game.distance <= 1.25 && game.depthMeters <= 1.25);
     const _szR = clamp((game.fishSize - 20.0) / 36.0, 0, 1);
@@ -6202,6 +6248,22 @@
     game.tension = lerp(game.tension, cappedTarget, dt * tensionLerpRate);
     updateTensionRumble();
 
+    // [첫 처박기] 드랙이 길게 풀림 · 대를 세우고 버티면 드랙이 짧아지다 멎음 (이 구간은 실패 판정 보류)
+    if (game.openEvt && game.openEvt.phase === 'dive') {
+      const ev = game.openEvt;
+      ev.t += dt;
+      const evHolding = (game.rodHandleLift > 0.35 || rodHoldActive) && game.reelPower <= 0.38;
+      if (evHolding) ev.holdAcc += dt;
+      const holdK = clamp(ev.holdAcc / (ev.cine ? 1.4 : 0.9), 0, 1);
+      game.tension = Math.max(game.tension, lerp(ev.cine ? 91 : 87, 74, holdK));
+      if (game.distance < WARN_DIST - 3) game.distance += lerp(ev.cine ? 0.35 : 0.25, 0.0, holdK) * dt;
+      game.dangerTime = 0;
+      game.backlashAccum = 0;
+      game.backlashCooldown = Math.max(game.backlashCooldown, 0.3);
+      game.thrashSlip = 0;
+      if (ev.t >= ev.diveSec) endOpenEvt();
+    }
+
     let dragSpeed = 0;
     game.dragSlipping = game.tension >= TUNING.fight.dragSlipTension;
     if (game.dragSlipping) {
@@ -6278,8 +6340,10 @@
     const kickPulse = isPassiveState ? 0 : Math.max(0, Math.sin(game.fishSwimPhase)) * 0.14;
     const counterArchBoost = game.counterActive ? game.counterStrength * 0.14 : 0;
     const rodHoldArchBoost = rodHoldActive ? rodHoldStrength * 0.16 : 0;
-    const targetBend = clamp(0.42 + (game.tension / 100) * 0.74 + kickPulse + counterArchBoost + rodHoldArchBoost, 0.36, 1.28);
-    const targetTipDip = clamp(0.24 + (game.tension / 100) * 0.66 + extraTipDip + kickPulse * 1.4, 0.14, 1.32);
+    const _tierT = TUNING.tiers[game.fishTier || 0] || TUNING.tiers[0];
+    const _bm = _tierT.bendMul || 1;
+    const targetBend = clamp((0.42 + (game.tension / 100) * 0.74 + kickPulse + counterArchBoost + rodHoldArchBoost) * _bm, 0.36, 1.28 * Math.max(1, _bm));
+    const targetTipDip = clamp((0.24 + (game.tension / 100) * 0.66 + extraTipDip + kickPulse * 1.4) * _bm, 0.14, Math.min(1.45, 1.32 * Math.max(1, _bm)));
     updateRodSpring(dt, targetBend, targetTipDip);
 
     if (game.reelPower > 0.05) {
@@ -6372,6 +6436,19 @@
     const maxAllowedDepth = clamp(0.45 + game.distance * 0.52, 0.35, game.maxDepthMeters);
     game.depthMeters = clamp(game.depthMeters + game.depthVel * dt, minAllowedDepth, maxAllowedDepth);
 
+    // [50대 첫 대면] 처음 수면 가까이 왔을 때: 큰 실루엣 + 은빛 옆구리 + 짧은 슬로모션
+    if (game.fishTier === 3 && !game.faceShown && (!game.openEvt || game.openEvt.phase === 'done') &&
+        game.distance <= 14.5 && game.depthMeters <= 2.6) {
+      game.faceShown = true;
+      game.faceTimer = 1.6;
+      triggerSlowMo('first_face', 0.95, 0.32, 1.08, 0, 'trophy');
+      game.flankFlash = 1.0;
+      game.fishRoll3D = -(game.fishSideSign || 1) * 0.62;
+      vibrate([60, 120, 90], 4, 0);
+      const sN = getWaterEntryPos();
+      spawnRipple(sN.x, sN.y, 54, 0.7);
+      spawnBubble(sN.x, sN.y + 12, 1.0, sN.y);
+    }
     if (game.wasDeep && game.depthMeters <= 1.5) {
       game.wasDeep = false;
       game.surfaceNoticeTimer = 1.6;
@@ -6478,7 +6555,8 @@
       ? lerp(0.38, 0.06, (game.distance - 14.0) / 15.0)
       : lerp(1.0, 0.38, clamp((game.distance - 6.5) / 7.5, 0, 1));
 
-    const vis = clamp(depthVis * distVis, 0, 1);
+    const faceB = (game.faceTimer > 0) ? clamp(game.faceTimer / 0.5, 0, 1) * 0.78 : 0;
+    const vis = clamp(Math.max(depthVis * distVis, faceB), 0, 1);
     const detailMix = clamp(1 - (d - 1.2) / 2.8, 0.12, 1) * clamp(1 - (game.distance - 8.5) / 8.0, 0.35, 1);
     return { vis, detailMix };
   }
@@ -6627,6 +6705,7 @@
     } else {
       drawBubbles();
       drawWaterSurfaceOverlay();
+      drawOmenShadow();
       drawWaterRipples();
       drawWakeTrail();
 
@@ -7610,6 +7689,7 @@
       const th = getActiveTheme();
       const waveHeave = (Math.sin(game.time * (2.6 * th.waveSpeed) + landing.x * 0.02) * 2.4 +
         Math.cos(game.time * (1.7 * th.waveSpeed)) * 1.3) * th.waveHeight;
+      curX = landing.x + (game.bobberSlideX || 0);
       curY = landing.y + waveHeave + game.bobberDip;
     }
 
@@ -7638,7 +7718,10 @@
       ctx.stroke();
     }
 
+    const _bf = (game.state === 'WAITING' || game.state === 'BITE_READY') ? (game.bobberFade == null ? 1 : game.bobberFade) : 1;
+    if (_bf < 0.999) { ctx.save(); ctx.globalAlpha = _bf; }
     drawHyperRealisticBobber(curX, curY, landing.y + 2, bobScale, game.state === 'CASTING' || game.state === 'WHIFF');
+    if (_bf < 0.999) ctx.restore();
   }
 
   function drawIdleRod() {
@@ -9752,10 +9835,20 @@
   };
 
   // ---- 장력 연동 연속 진동 (대가 계속 떨리는 느낌)
+  let hbLast = 0;
   function updateTensionRumble() {
     if (hapticEnv.backend === 'none' || settings.haptic <= 0) return;
+    const tierT = TUNING.tiers[game.fishTier || 0] || TUNING.tiers[0];
+    // 50대: 첫 처박기 이후 장력이 높을 때 심장박동 같은 진동
+    if (game.fishTier === 3 && game.openEvt && game.openEvt.phase === 'done' &&
+        game.tension >= 70 && game.tension < TUNING.fight.dragSlipTension) {
+      const nowMs = performance.now();
+      if (nowMs - hbLast > 950) { hbLast = nowMs; vibrate([45, 110, 70], 2, 0); }
+      return;
+    }
     if (game.tension >= TUNING.fight.dragSlipTension) return; // 드랙 슬립은 별도 패턴이 담당
     const R = TUNING.rumble;
+    const C = tierT.rumble || R;
     const tNorm = clamp((game.tension - R.startTension) / R.rangeTension, 0, 1);
     const heavy = game.fishState === 'RUN_SIDE' || game.fishState === 'DIVE_3' || game.fishState === 'THRASH';
     const bend = clamp(game.rodLiftLoad || 0, 0, 1);
@@ -9763,8 +9856,8 @@
     if (inten < 0.12) return;
     const ios = hapticEnv.backend === 'ios-switch';
     if (ios && inten < 0.45) return;
-    const period = lerp(R.periodMax, R.periodMin, inten) * (ios ? 1.8 : 1);
-    vibrate(Math.round(lerp(R.onMin, R.onMax, inten)), 1, period);
+    const period = lerp(C.periodMax, C.periodMin, inten) * (ios ? 1.8 : 1);
+    vibrate(Math.round(lerp(C.onMin, C.onMax, inten)), 1, period);
   }
 
   // ---- 센서 권한 (사용자 제스처에서 호출) + 보정
@@ -9943,7 +10036,9 @@
       `state ${game.state} / ${game.fishState || '-'}`,
       `tension ${game.tension.toFixed(0)} dist ${game.distance.toFixed(1)} depth ${game.depthMeters.toFixed(1)}`,
       `fish ${getActiveSpecies().name} ${game.fishSize ? game.fishSize.toFixed(1) : '-'}cm`,
-      `theme ${playerGear.themeId}`
+      `theme ${playerGear.themeId}`,
+      `tier fight ${game.fishTier == null ? '-' : game.fishTier} bite ${game.biteTier == null ? '-' : game.biteTier} pend ${game.pendingFishSize || '-'}`,
+      `evt ${game.openEvt ? game.openEvt.phase : '-'} omen ${game.omen ? (game.omen.active ? 'on' : (game.omen.done ? 'done' : 'wait')) : '-'} sink ${game.bigSink ? 'Y' : 'N'} duck ${ambDuck.toFixed(2)}`
     ].join('\n');
   }
 
@@ -10227,6 +10322,358 @@
     tutEl.introMode.textContent = tutModeText();
     tutEl.intro.classList.add('show');
   });
+
+  /* ================= v68: 씨알 등급 손맛 · 대물 입질 복선 · 50대 챔질 연출 ================= */
+  function fishTierOf(cm) { return cm >= 50 ? 3 : (cm >= 40 ? 2 : (cm >= 30 ? 1 : 0)); }
+
+  function rollFishSize(dist) {
+    if (TUNING.debugForceCm > 0) return Number(Number(TUNING.debugForceCm).toFixed(1));
+    const sp = getActiveSpecies();
+    const isTrophyZone = dist >= 22.0;
+    const isPerfectCast = dist >= 25.0;
+    const tiers = isTrophyZone ? sp.sizeTiersTrophy : sp.sizeTiersStable;
+    // Perfect! 캐스팅 시 대물 구간 가중치 보너스
+    let roll = isPerfectCast ? Math.min(0.999, Math.random() * 0.88 + 0.12) : Math.random();
+    roll = Math.min(0.999, roll + ((BITE_PROFILE[playerGear.themeId] || {}).trophyBias || 0));
+    if (tutorialAssist()) roll = Math.min(roll, 0.42);
+    let chosenTier = tiers[0];
+    for (const tier of tiers) {
+      if (roll <= tier.weight) { chosenTier = tier; break; }
+      roll -= tier.weight;
+    }
+    const rawSize = chosenTier.min + Math.random() * (chosenTier.max - chosenTier.min);
+    return Number(rawSize.toFixed(1));
+  }
+
+  function computeBiteParams() {
+    const t = game.biteTier || 0;
+    const late = (t === 2 && game.pendingFishSize >= TUNING.late40.fromCm) ? TUNING.late40 : null;
+    const p = Object.assign({}, TUNING.tiers[t] || TUNING.tiers[0], late || {});
+    p.heavy = (t === 3) || !!late;
+    return p;
+  }
+
+  // 입질 시작: 이번에 물 고기의 크기를 먼저 정하고, 등급에 맞춰 예신·본신·복선을 준비
+  function prepareBite() {
+    game.pendingFishSize = rollFishSize(game.castDistance);
+    game.biteTier = fishTierOf(game.pendingFishSize);
+    game.bp = computeBiteParams();
+    game.bigSink = null;
+    game.preHoldTimer = 0;
+    game.bobberSlideX = 0;
+    game.bobberFade = 1;
+    game.omen = null;
+    const pb = game.bp.preBites;
+    game.preBitesLeft = tutorialAssist() ? 1 : pb[0] + Math.floor(Math.random() * (pb[1] - pb[0] + 1));
+    const waitMult = (BITE_PROFILE[playerGear.themeId] || {}).waitMult || 1;
+    game.nextBiteEvent = tutorialAssist() ? (1.1 + Math.random() * 0.5) : (0.85 + Math.random() * 0.95) * waitMult;
+    if (game.biteTier === 3 && !tutorialAssist()) {
+      const O = TUNING.omen;
+      game.omen = {
+        start: (O.startMin + Math.random() * O.startRand) * waitMult, dur: O.dur, t: 0,
+        active: false, done: false, duckOn: false,
+        ang0: Math.random() * Math.PI * 2, dir: Math.random() < 0.5 ? -1 : 1,
+        rip: 0, cx: 0, cy: 0
+      };
+      game.nextBiteEvent = game.omen.start + O.dur + 0.35;
+    }
+  }
+
+  // ---- 50대 복선 1: 찌 아래를 천천히 도는 큰 그림자
+  function updateOmen(dt, landing) {
+    const o = game.omen;
+    if (!o || o.done) return;
+    if (game.waitElapsed < o.start) return;
+    o.active = true;
+    o.duckOn = true;
+    o.t += dt;
+    o.rip -= dt;
+    if (o.rip <= 0 && o.cx) {
+      o.rip = 0.34 + Math.random() * 0.2;
+      spawnRipple(o.cx, landing.y + 1, 14 + Math.random() * 8, 0.28);
+    }
+    if (o.t >= o.dur) { o.active = false; o.done = true; }
+  }
+
+  function drawOmenShadow() {
+    const o = game.omen;
+    if (!o || !o.active || game.state !== 'WAITING') return;
+    const landing = getSurfacePosAtDistance(game.castDistance, game.castAimX);
+    const p = clamp(o.t / o.dur, 0, 1);
+    const alpha = Math.pow(Math.sin(p * Math.PI), 0.7) * 0.78;
+    if (alpha < 0.01) return;
+    const sc = landing.scale * (TUNING.omen.shadowScale || 1);
+    const ang = o.ang0 + o.dir * p * Math.PI * 1.25;
+    const rx = Math.max(46, 70 * sc);
+    const ry = Math.max(10, 16 * sc);
+    const cx = landing.x + Math.cos(ang) * rx;
+    const cy = landing.y + Math.max(10, 18 * sc) + Math.sin(ang) * ry;
+    o.cx = cx;
+    const head = Math.atan2(Math.cos(ang) * ry * o.dir, -Math.sin(ang) * rx * o.dir);
+    const len = Math.min(W * 0.46, Math.max(118, 240 * sc));
+    const sway = Math.sin(game.time * 5.2) * 0.07;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(head + sway);
+    // 몸통 (원근으로 납작하게)
+    ctx.save();
+    ctx.scale(1, 0.34);
+    let g = ctx.createRadialGradient(0, 0, 0, 0, 0, len * 0.5);
+    g.addColorStop(0, `rgba(0, 5, 10, ${alpha.toFixed(3)})`);
+    g.addColorStop(0.6, `rgba(0, 5, 10, ${(alpha * 0.8).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0, 5, 10, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, len * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // 꼬리 (좌우로 천천히 흔들림)
+    const tailY = Math.sin(game.time * 6.0) * len * 0.05;
+    ctx.translate(-len * 0.50, tailY);
+    ctx.scale(1, 0.55);
+    g = ctx.createRadialGradient(0, 0, 0, 0, 0, len * 0.17);
+    g.addColorStop(0, `rgba(0, 5, 10, ${(alpha * 0.85).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(0, 5, 10, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, len * 0.17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ---- 본신 진입 (모든 등급 공통, 잠기는 속도만 등급별)
+  function enterBiteReady(landing) {
+    const tp = game.bp || TUNING.tiers[0];
+    game.state = 'BITE_READY';
+    if (game.biteTier !== 3) {
+      game.bobberDip = Math.max(game.bobberDip, 9);
+      game.bobberDipTarget = 29;
+    }
+    game.biteSinkSec = tp.biteSinkSec || 0.55;
+    game.hookWindow = tutorialAssist() ? 4.2 : (game.biteTier === 3 ? TUNING.bigSink.hookWindow : 1.65);
+    game.hookElapsed = 0;
+    gyro.hookStartBeta = gyro.rawBeta;
+    game.shake = 6.5;
+    game.bendVel += 4.8;
+    game.tipDipVel += 8.2;
+    hitOverlay.classList.add('show');
+    biteVignette.style.opacity = '0.78';
+    vibrate([75, 22, 150], 4, 0);
+    playBiteSubPulse();
+    playTone(460, 0.14, 'triangle', 0.065, 240);
+    if (game.biteTier !== 3) {
+      spawnSplash(landing.x, landing.y, 13, 1.25);
+      spawnRipple(landing.x, landing.y, 44, 0.75);
+    } else {
+      spawnRipple(landing.x + (game.bobberSlideX || 0), landing.y, 40, 0.6);
+    }
+    spawnBubble(landing.x, landing.y + 10, 0.9, landing.y);
+    spawnBubble(landing.x + 3, landing.y + 14, 0.75, landing.y);
+  }
+
+  // ---- 50대 복선 3: 찌가 멈추지 않고 끝까지 사라지며 원줄이 비스듬히 끌려 나감
+  function startBigSink(landing) {
+    game.bigSink = { t: 0, dur: TUNING.bigSink.dur, startDip: game.bobberDip, dir: Math.random() < 0.5 ? -1 : 1, rip: 0 };
+    game.preHoldTimer = 0;
+    game.preBiteTension = 1.0;
+    playTone(72, 0.9, 'sine', 0.09, 48);
+    vibrate([160], 3, 0);
+  }
+  function updateBigSink(dt, landing) {
+    const b = game.bigSink;
+    b.t += dt;
+    const p = clamp(b.t / b.dur, 0, 1);
+    const e = p * p * (3 - 2 * p);
+    game.bobberDipTarget = lerp(b.startDip, 62, e);
+    game.bobberDip = lerp(game.bobberDip, game.bobberDipTarget, dt * 6.0);
+    game.bobberSlideX = b.dir * e * 30 * landing.scale;
+    game.bobberFade = lerp(1, 0.14, clamp((p - 0.35) / 0.65, 0, 1));
+    game.preBiteTension = 1.0;
+    biteVignette.style.opacity = (0.46 + 0.26 * e).toFixed(3);
+    updateRodSpring(dt, 0.18 + e * 0.44, 0.30 + e * 0.78);
+    triggerDragBurst(0.12, 0.16 + e * 0.30);
+    b.rip -= dt;
+    if (b.rip <= 0) {
+      b.rip = 0.09;
+      spawnRipple(landing.x + game.bobberSlideX, landing.y + 2, 16 + e * 14, 0.42);
+    }
+    if (Math.random() < dt * 10) spawnBubble(landing.x + game.bobberSlideX, landing.y + game.bobberDip * 0.7, 0.7, landing.y);
+    vibrate(22 + Math.round(e * 30), 2, 210);
+    if (b.t >= b.dur) {
+      game.bigSink = null;
+      enterBiteReady(landing);
+    }
+  }
+
+  // ---- 챔질 직후 연출 (30대: 잠깐 버팀 / 40대: 묵직하게 버팀 + 첫 처박기 / 50대: 무게 → 대가리짓 → 첫 처박기)
+  function setFightHudAlpha(a) {
+    const v = String(a);
+    centerHud.style.opacity = v;
+    tensionGaugeBox.style.opacity = v;
+    reelGaugeBox.style.opacity = v;
+    panCompass.style.opacity = v;
+  }
+  function setupOpenEvt() {
+    game.faceShown = false;
+    game.faceTimer = 0;
+    game.openEvt = null;
+    const T = TUNING.tiers[game.fishTier || 0] || TUNING.tiers[0];
+    if (tutorialAssist() || (!T.holdSec && !T.diveSec)) return;
+    const ev = {
+      tier: game.fishTier, phase: T.holdSec ? 'weight' : 'dive', t: 0,
+      holdSec: T.holdSec || 0, nodSec: T.nodSec || 0, diveSec: T.diveSec || 0,
+      holdAcc: 0, nods: 0, creakT: 0, cine: game.fishTier === 3, hudBack: false
+    };
+    game.openEvt = ev;
+    if (ev.cine) {
+      game.shake = 2;
+      game.flashAlpha = 0;
+      setFightHudAlpha(0.18);
+      triggerHitStop(0.22);
+      vibrate(340, 5, 0);
+      playTone(58, 1.1, 'sine', 0.17, 40);
+      setTimeout(() => playTone(2050, 0.75, 'sine', 0.012, 2350), 140);
+      playCarbonCreak(0.9);
+    }
+    if (ev.phase === 'dive') beginEvtDive();
+  }
+
+  function updateOpenHold(dt) {
+    const ev = game.openEvt;
+    if (!ev || (ev.phase !== 'weight' && ev.phase !== 'nod')) return false;
+    ev.t += dt;
+    // 손잡이는 들려도 초릿대는 고기 무게에 붙들려 서지 않음
+    const rawLiftDeg = isGyroActive() ? (gyro.rawBeta - gyro.zeroBeta) : (pointer.touchLift * 24);
+    const rawTargetLift = isGyroActive() ? clamp((rawLiftDeg - 5) / 17, 0, 1) : clamp(pointer.touchLift, 0, 1);
+    game.rodHandleLift = lerp(game.rodHandleLift || 0, rawTargetLift, clamp(dt * 14.5, 0, 1));
+    game.prevRodLiftNorm = game.rodLiftNorm;
+    game.rodLiftNorm = lerp(game.rodLiftNorm || 0, Math.min(rawTargetLift, 0.10), clamp(dt * 1.5, 0, 1));
+    game.rodLiftLoad = lerp(game.rodLiftLoad || 0, clamp((game.rodHandleLift - game.rodLiftNorm) * 1.65, 0, 1), clamp(dt * 11, 0, 1));
+    const steerInput = isGyroActive() ? gyro.norm : pointer.touchSteer;
+    game.rodAngle = lerp(game.rodAngle, steerInput * 0.25, dt * 2.0);
+    const cine = ev.cine;
+    let tb;
+    let tt;
+    if (ev.phase === 'weight') {
+      const holdP = clamp(ev.t / Math.max(0.01, ev.holdSec), 0, 1);
+      tb = lerp(0.95, cine ? 1.38 : 1.18, Math.pow(holdP, 0.7));
+      tt = lerp(0.90, cine ? 1.36 : 1.15, holdP);
+      game.tension = lerp(game.tension, cine ? 90 : 84, dt * 3.0);
+      ev.creakT -= dt;
+      if (ev.creakT <= 0) {
+        ev.creakT = cine ? 0.55 : 0.40;
+        playCarbonCreak(0.75 + (game.rodLiftLoad || 0) * 0.25);
+      }
+      if (game.reelPower > 0.30) playDragTick(0.6); // 감아도 안 감기고 드랙만 끊어 울림
+      if (ev.t >= ev.holdSec) {
+        if (ev.nodSec > 0) { ev.phase = 'nod'; ev.t = 0; } else { beginEvtDive(); }
+      }
+    } else {
+      // 대가리짓: 느리고 무겁게 '꾹… 꾹…'
+      tb = cine ? 1.36 : 1.18;
+      tt = 1.30;
+      const nodTimes = [0.12, 0.60];
+      if (ev.nods < 2 && ev.t >= nodTimes[ev.nods]) {
+        ev.nods++;
+        game.tipDipVel += 10.5;
+        game.bendVel += 3.4;
+        game.headShake = 1.0;
+        game.shake = Math.max(game.shake, 4);
+        vibrate(cine ? 120 : 80, 4, 0);
+        playTone(92, 0.34, 'sine', 0.13, 60);
+        const sN = getWaterEntryPos();
+        spawnRipple(sN.x, sN.y, 26, 0.5);
+        spawnBubble(sN.x, sN.y + 10, 0.8, sN.y);
+      }
+      game.tension = lerp(game.tension, 88 + Math.sin(ev.t * 6) * 3, dt * 3.0);
+      if (ev.t >= ev.nodSec) beginEvtDive();
+    }
+    updateRodSpring(dt, tb, tt);
+    game.dangerTime = 0;
+    const tPct = clamp(game.tension, 0, 100);
+    tensionFill.style.height = `${tPct}%`;
+    tensionFill.style.background = tPct >= 92 ? '#ef4444' : (tPct >= 80 ? '#f59e0b' : '#22c55e');
+    return true;
+  }
+
+  function beginEvtDive() {
+    const ev = game.openEvt;
+    if (!ev) return;
+    if (!ev.diveSec) { endOpenEvt(); return; }
+    ev.phase = 'dive';
+    ev.t = 0;
+    ev.holdAcc = 0;
+    game.fishState = 'DIVE_3';
+    game.fishStateTimer = ev.diveSec + 0.4;
+    game.lastStateWasHeavy = true;
+    game.divePulseCount = 0;
+    game.divePulseTimer = 0.05;
+    game.diveGuardAccum = 0;
+    game.depthVel += 1.0;
+    game.bendVel += 3.0;
+    game.tipDipVel += 6.0;
+    triggerDragBurst(0.5, 0.95);
+    if (ev.cine) vibrate([200, 40, 260], 5, 0);
+  }
+
+  function endOpenEvt() {
+    const ev = game.openEvt;
+    if (!ev) return;
+    ev.t = 0;
+    ev.phase = ev.cine ? 'settle' : 'done';
+  }
+
+  // 매 프레임(실시간): 첫 처박기 뒤 정적 → 소리·HUD 복귀, 배경음 잦아듦, 첫 대면 타이머
+  function updateEvtGlobal(rawDt) {
+    const ev = game.openEvt;
+    if (ev && ev.phase === 'settle') {
+      ev.t += rawDt;
+      if (ev.t >= 0.5 && !ev.hudBack) { ev.hudBack = true; if (game.state === 'FIGHTING') setFightHudAlpha(1); }
+      if (ev.t >= 1.2) ev.phase = 'done';
+    }
+    if (game.faceTimer > 0) game.faceTimer = Math.max(0, game.faceTimer - rawDt);
+
+    let tgt = 0;
+    if ((game.state === 'WAITING' || game.state === 'BITE_READY') && game.omen && game.omen.duckOn) tgt = 0.75;
+    if (game.state === 'FIGHTING' && ev && ev.cine) {
+      if (ev.phase === 'weight' || ev.phase === 'nod' || ev.phase === 'dive') tgt = 0.92;
+      else if (ev.phase === 'settle') tgt = ev.t < 0.5 ? 1.0 : 0;
+    }
+    if (game.faceTimer > 0) tgt = Math.max(tgt, 0.65);
+    ambDuckTarget = tgt;
+    ambDuck = lerp(ambDuck, ambDuckTarget, clamp(rawDt * (ambDuckTarget > ambDuck ? 2.6 : 1.4), 0, 1));
+  }
+
+  function evtZoomTarget() {
+    const ev = game.openEvt;
+    if (game.state === 'FIGHTING' && ev && ev.cine) {
+      if (ev.phase === 'weight') return lerp(1.02, 1.07, clamp(ev.t / Math.max(0.01, ev.holdSec), 0, 1));
+      if (ev.phase === 'nod') return 1.08;
+      if (ev.phase === 'dive') return 1.11;
+    }
+    if (game.state === 'WAITING' && game.bigSink) return 1.05;
+    if (game.state === 'WAITING' && game.omen && game.omen.active) return 1.035;
+    return 0;
+  }
+
+  // ---- 50대 계측: 크기 숫자가 굴러가며 공개
+  function revealSizeCountUp(finalCm) {
+    const t0 = performance.now();
+    const from = Math.max(30, finalCm - 14);
+    const dur = 1300;
+    const step = (now) => {
+      const p = clamp((now - t0) / dur, 0, 1);
+      const e = 1 - Math.pow(1 - p, 3);
+      resultSize.textContent = `${(from + (finalCm - from) * e).toFixed(1)} cm`;
+      if (p < 1) requestAnimationFrame(step);
+      else {
+        resultSize.textContent = `${finalCm.toFixed(1)} cm`;
+        vibrate([30, 40, 80], 4, 0);
+      }
+    };
+    resultSize.textContent = `${from.toFixed(1)} cm`;
+    setTimeout(() => requestAnimationFrame(step), 350);
+  }
 
   updateRivalTargetBar();
 
